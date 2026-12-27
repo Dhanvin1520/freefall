@@ -86,7 +86,7 @@ _HTTP_STATUS = re.compile(r"\bHTTP (\d{3})\b")
 
 
 def parse_retry_after(value: str | None) -> float | None:
-    """Retry-After in seconds, accepting a delay or an HTTP date."""
+    """Retry-After in seconds, accepting a delay or an HTTP date still ahead."""
     raw = (value or "").strip()
     try:
         s = float(raw)
@@ -96,7 +96,10 @@ def parse_retry_after(value: str | None) -> float | None:
             # Obsolete asctime HTTP dates have no explicit zone, but mean UTC.
             if date.tzinfo is None:
                 date = date.replace(tzinfo=timezone.utc)
-            return max(0.0, date.timestamp() - time.time())
+            # A date already past (a late reply, or a fast clock here) says nothing
+            # about how long to wait: None keeps the default, not an instant retry.
+            delay = date.timestamp() - time.time()
+            return delay if delay > 0 else None
         except (ValueError, OverflowError, OSError):
             return None
     return s if s >= 0 and math.isfinite(s) else None
